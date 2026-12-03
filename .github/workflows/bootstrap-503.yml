@@ -1,0 +1,67 @@
+name: Bootstrap npm dependencies for PR 505
+
+on:
+  push:
+    branches: [ci/bootstrap-503]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bootstrap-503
+  cancel-in-progress: true
+
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version-file: web/.nvmrc
+          package-manager-cache: false
+      - name: Refresh the npm lockfile
+        run: |
+          node --version
+          npm --version
+          npm install --package-lock-only --ignore-scripts --save-dev --save-exact vitest@4.1.12 @vitest/coverage-v8@4.1.12 happy-dom@21.0.4 vite@6.4.4
+          npm update --package-lock-only --ignore-scripts cross-spawn source-map-js
+      - name: Validate on Node.js 22
+        run: |
+          npm ci
+          npm audit --audit-level=moderate
+          npm run lint
+          npm run coverage
+          npm run build
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '20.19.x'
+          package-manager-cache: false
+      - name: Validate on Node.js 20.19
+        run: |
+          node --version
+          npm --version
+          npm ci
+          npm audit --audit-level=moderate
+          npm run lint
+          npm run coverage
+          npm run build
+      - name: Export the scoped patch
+        working-directory: .
+        run: |
+          git diff --check e3948f9d7c542487b152c3af9eefdc0579ff9189 -- web/package.json web/package-lock.json web/vitest.config.js
+          git diff --binary e3948f9d7c542487b152c3af9eefdc0579ff9189 -- web/package.json web/package-lock.json web/vitest.config.js > pr-505-dependency-fix.patch
+          test -s pr-505-dependency-fix.patch
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pr-505-dependency-fix
+          path: pr-505-dependency-fix.patch
+          if-no-files-found: error
+          retention-days: 3
