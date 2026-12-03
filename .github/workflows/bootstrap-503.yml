@@ -23,33 +23,41 @@ jobs:
         with:
           node-version-file: web/.nvmrc
           package-manager-cache: false
-      - name: Generate a clean npm lockfile
+      - name: Generate a candidate lockfile with npm 11
         run: |
-          npm install --prefix "$RUNNER_TEMP/npm-toolchain" --no-audit --no-fund --ignore-scripts --save-exact npm@10.9.8
-          npm_cli="$RUNNER_TEMP/npm-toolchain/node_modules/npm/bin/npm-cli.js"
+          npm install --prefix "$RUNNER_TEMP/npm11" --no-audit --no-fund --ignore-scripts --save-exact npm@11.18.0
+          npm_cli="$RUNNER_TEMP/npm11/node_modules/npm/bin/npm-cli.js"
           node "$npm_cli" --version
           staging=$(mktemp -d)
           cp package.json "$staging/package.json"
           (
             cd "$staging"
             node "$npm_cli" pkg set 'devDependencies.vitest=4.1.12' 'devDependencies.@vitest/coverage-v8=4.1.12' 'devDependencies.happy-dom=21.0.4' 'devDependencies.vite=6.4.4'
-            node "$npm_cli" pkg set 'overrides.@types/node=^22.0.0'
-            log_dir=$(mktemp -d)
-            if ! node "$npm_cli" install --package-lock-only --ignore-scripts --engine-strict --no-fund --logs-dir "$log_dir"; then
-              if grep -hqF "reading 'edgesOut'" "$log_dir"/*-debug-*.log; then
-                echo '::error title=Lockfile resolution::npm 10.9.8 still failed with edgesOut when @types/node was constrained to 22.x.'
+            log=$(mktemp)
+            if node "$npm_cli" install --package-lock-only --ignore-scripts --engine-strict --no-fund > "$log" 2>&1; then
+              cat "$log"
+            else
+              cat "$log"
+              if grep -q 'Cannot read properties of null' "$log"; then
+                echo '::error title=Lockfile resolution::npm 11.18.0 failed with an internal null-reference error.'
+              elif grep -q EBADENGINE "$log"; then
+                echo '::error title=Lockfile resolution::npm 11.18.0 reported an incompatible engine (EBADENGINE).'
+              elif grep -q ERESOLVE "$log"; then
+                echo '::error title=Lockfile resolution::npm 11.18.0 reported a dependency conflict (ERESOLVE).'
+              else
+                echo '::error title=Lockfile resolution::npm 11.18.0 could not generate the candidate lockfile. See job log.'
               fi
-              grep -hE 'verbose stack (TypeError:| +at #[[:alnum:]_]+ )' "$log_dir"/*-debug-*.log | head -n 8 || true
               exit 1
             fi
           )
           cp "$staging/package.json" "$staging/package-lock.json" .
-          git diff --stat -- package.json package-lock.json
-      - name: Validate on Node.js 22
+      - name: Validate on Node.js 22 with npm 10.9.8
         run: |
-          npm_cli="$RUNNER_TEMP/npm-toolchain/node_modules/npm/bin/npm-cli.js"
-          node "$npm_cli" audit --audit-level=moderate
+          npm install --prefix "$RUNNER_TEMP/npm10" --no-audit --no-fund --ignore-scripts --save-exact npm@10.9.8
+          npm_cli="$RUNNER_TEMP/npm10/node_modules/npm/bin/npm-cli.js"
+          node "$npm_cli" --version
           node "$npm_cli" ci --engine-strict
+          node "$npm_cli" audit --audit-level=moderate
           node "$npm_cli" run lint
           node "$npm_cli" run coverage
           node "$npm_cli" run build
@@ -57,12 +65,13 @@ jobs:
         with:
           node-version: '20.19.x'
           package-manager-cache: false
-      - name: Validate on Node.js 20.19
+      - name: Validate on Node.js 20.19 with npm 10.9.8
         run: |
-          npm_cli="$RUNNER_TEMP/npm-toolchain/node_modules/npm/bin/npm-cli.js"
+          npm_cli="$RUNNER_TEMP/npm10/node_modules/npm/bin/npm-cli.js"
           node --version
-          node "$npm_cli" audit --audit-level=moderate
+          node "$npm_cli" --version
           node "$npm_cli" ci --engine-strict
+          node "$npm_cli" audit --audit-level=moderate
           node "$npm_cli" run lint
           node "$npm_cli" run coverage
           node "$npm_cli" run build
