@@ -57,7 +57,7 @@ jobs:
         run: |
           HASH=$(jq -r '.sha256 // empty' data-integrity.json 2>/dev/null || echo '')
           if [ -z "$HASH" ]; then
-            echo "::error::data-integrity.json sha256 is empty — CI cannot verify CSV integrity."
+            echo "::error::data-integrity.json sha256 is empty \u2014 CI cannot verify CSV integrity."
             echo "::error::Run: gh workflow run update-integrity.yml -f mode=update"
             exit 1
           fi
@@ -82,14 +82,14 @@ jobs:
       # always passing).  When a hash IS committed, verification is
       # strict (fail-closed on mismatch).  When the hash has not yet
       # been populated, CI warns and downloads with --skip-integrity
-      # for GeoJSON structural validation only — no self-verify loop.
+      # for GeoJSON structural validation only \u2014 no self-verify loop.
       # To populate the hash, run update-integrity.yml (mode=update).
       - name: Verify boundary integrity hash exists
         id: boundary-guard
         run: |
           HASH=$(jq -r '.sha256 // empty' boundary-integrity.json 2>/dev/null || echo '')
           if [ -z "$HASH" ]; then
-            echo "::warning::boundary-integrity.json sha256 is empty — boundary download will skip hash verification."
+            echo "::warning::boundary-integrity.json sha256 is empty \u2014 boundary download will skip hash verification."
             echo "::warning::Run: gh workflow run update-integrity.yml -f mode=update"
             echo "skip_integrity=true" >> "$GITHUB_OUTPUT"
           else
