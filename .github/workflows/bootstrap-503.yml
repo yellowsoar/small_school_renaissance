@@ -1,16 +1,12 @@
 name: Bootstrap npm dependencies for PR 505
-
 on:
   push:
     branches: [ci/bootstrap-503]
-
 permissions:
   contents: read
-
 concurrency:
   group: bootstrap-503
   cancel-in-progress: true
-
 jobs:
   bootstrap:
     runs-on: ubuntu-latest
@@ -19,11 +15,11 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version-file: web/.nvmrc
           package-manager-cache: false
@@ -31,8 +27,22 @@ jobs:
         run: |
           node --version
           npm --version
-          npm install --package-lock-only --ignore-scripts --save-dev --save-exact vitest@4.1.12 @vitest/coverage-v8@4.1.12 happy-dom@21.0.4 vite@6.4.4
-          npm update --package-lock-only --ignore-scripts cross-spawn source-map-js
+          run_npm() {
+            local operation="$1" log status code
+            shift
+            log=$(mktemp)
+            if npm "$@" >"$log" 2>&1; then
+              cat "$log"
+            else
+              status=$?
+              cat "$log"
+              code=$(sed -nE 's/^npm (error|ERR!) code ([A-Z0-9_]+)$/\2/p' "$log" | head -n 1)
+              echo "::error title=npm $operation failed::npm error code ${code:-unknown}; exit $status. See job log for details."
+              exit "$status"
+            fi
+          }
+          run_npm install install --package-lock-only --ignore-scripts --save-dev --save-exact vitest@4.1.12 @vitest/coverage-v8@4.1.12 happy-dom@21.0.4 vite@6.4.4
+          run_npm update update --package-lock-only --ignore-scripts cross-spawn source-map-js
       - name: Validate on Node.js 22
         run: |
           npm ci
@@ -40,7 +50,7 @@ jobs:
           npm run lint
           npm run coverage
           npm run build
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: '20.19.x'
           package-manager-cache: false
@@ -59,7 +69,7 @@ jobs:
           git diff --check e3948f9d7c542487b152c3af9eefdc0579ff9189 -- web/package.json web/package-lock.json web/vitest.config.js
           git diff --binary e3948f9d7c542487b152c3af9eefdc0579ff9189 -- web/package.json web/package-lock.json web/vitest.config.js > pr-505-dependency-fix.patch
           test -s pr-505-dependency-fix.patch
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: pr-505-dependency-fix
           path: pr-505-dependency-fix.patch
