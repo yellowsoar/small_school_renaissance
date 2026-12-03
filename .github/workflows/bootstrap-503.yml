@@ -15,61 +15,57 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version-file: web/.nvmrc
           package-manager-cache: false
-      - name: Refresh the npm lockfile
+      - name: Generate a clean npm lockfile
         run: |
-          node --version
-          npm --version
-          run_npm() {
-            local operation="$1" log status code
-            shift
-            log=$(mktemp)
-            if npm "$@" >"$log" 2>&1; then
-              cat "$log"
-            else
-              status=$?
-              cat "$log"
-              code=$(sed -nE 's/^npm (error|ERR!) code ([A-Z0-9_]+)$/\2/p' "$log" | head -n 1)
-              echo "::error title=npm $operation failed::npm error code ${code:-unknown}; exit $status. See job log for details."
-              exit "$status"
-            fi
-          }
-          run_npm install install --package-lock-only --ignore-scripts --save-dev --save-exact vitest@4.1.12 @vitest/coverage-v8@4.1.12 happy-dom@21.0.4 vite@6.4.4
-          run_npm update update --package-lock-only --ignore-scripts cross-spawn source-map-js
+          npm install --prefix "$RUNNER_TEMP/npm-toolchain" --no-audit --no-fund --ignore-scripts --save-exact npm@10.9.8
+          npm_cli="$RUNNER_TEMP/npm-toolchain/node_modules/npm/bin/npm-cli.js"
+          node "$npm_cli" --version
+          staging=$(mktemp -d)
+          cp package.json "$staging/package.json"
+          (
+            cd "$staging"
+            node "$npm_cli" pkg set 'devDependencies.vitest=4.1.12' 'devDependencies.@vitest/coverage-v8=4.1.12' 'devDependencies.happy-dom=21.0.4' 'devDependencies.vite=6.4.4'
+            node "$npm_cli" install --package-lock-only --ignore-scripts --engine-strict --no-fund
+          )
+          cp "$staging/package.json" "$staging/package-lock.json" .
+          git diff --stat -- package.json package-lock.json
       - name: Validate on Node.js 22
         run: |
-          npm ci
-          npm audit --audit-level=moderate
-          npm run lint
-          npm run coverage
-          npm run build
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+          npm_cli="$RUNNER_TEMP/npm-toolchain/node_modules/npm/bin/npm-cli.js"
+          node "$npm_cli" audit --audit-level=moderate
+          node "$npm_cli" ci --engine-strict
+          node "$npm_cli" run lint
+          node "$npm_cli" run coverage
+          node "$npm_cli" run build
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '20.19.x'
           package-manager-cache: false
       - name: Validate on Node.js 20.19
         run: |
+          npm_cli="$RUNNER_TEMP/npm-toolchain/node_modules/npm/bin/npm-cli.js"
           node --version
-          npm --version
-          npm ci
-          npm audit --audit-level=moderate
-          npm run lint
-          npm run coverage
-          npm run build
+          node "$npm_cli" audit --audit-level=moderate
+          node "$npm_cli" ci --engine-strict
+          node "$npm_cli" run lint
+          node "$npm_cli" run coverage
+          node "$npm_cli" run build
       - name: Export the scoped patch
         working-directory: .
         run: |
           git diff --check e3948f9d7c542487b152c3af9eefdc0579ff9189 -- web/package.json web/package-lock.json web/vitest.config.js
+          git diff --numstat e3948f9d7c542487b152c3af9eefdc0579ff9189 -- web/package.json web/package-lock.json web/vitest.config.js | tee -a "$GITHUB_STEP_SUMMARY"
           git diff --binary e3948f9d7c542487b152c3af9eefdc0579ff9189 -- web/package.json web/package-lock.json web/vitest.config.js > pr-505-dependency-fix.patch
           test -s pr-505-dependency-fix.patch
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: pr-505-dependency-fix
           path: pr-505-dependency-fix.patch
