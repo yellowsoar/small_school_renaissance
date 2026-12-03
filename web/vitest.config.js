@@ -10,6 +10,8 @@ export default defineConfig({
           name: 'web',
           environment: 'happy-dom',
           setupFiles: ['./vitest.setup.js'],
+          // Vitest 4's restoreAllMocks no longer clears vi.fn call histories.
+          clearMocks: true,
           include: ['src/**/*.test.{js,jsx}'],
         },
       },
@@ -26,8 +28,8 @@ export default defineConfig({
       include: ['src/**'],
       // markerIcons only wires shapes.js into Leaflet, which needs a DOM.
       // Its geometry is covered by shapes.test.js.
-      // main.jsx is the ReactDOM entry point (3-line boilerplate)
-      // that cannot be meaningfully unit-tested in Vitest.
+      // main.jsx is the ReactDOM entry point (3-line boilerplate) that
+      // cannot be meaningfully unit-tested in Vitest.
       exclude: ['src/lib/markerIcons.js', 'src/main.jsx', 'src/**/*.test.{js,jsx}'],
       reporter: ['text', 'html', 'json-summary'],
       thresholds: {
