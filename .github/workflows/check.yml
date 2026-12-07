@@ -37,7 +37,7 @@ jobs:
           npm ci
 
       - name: Audit dependencies for known vulnerabilities
-        run: npm audit --audit-level=moderate --omit=dev
+        run: npm audit --audit-level=moderate
 
       - run: npm run lint
 
