@@ -1,14 +1,19 @@
-name: Bootstrap npm dependencies for PR 505
+name: Deliver approved dependency patch for PR 505
 on:
   push:
     branches: [ci/bootstrap-503]
-permissions:
-  contents: read
+permissions: {}
 concurrency:
   group: bootstrap-503
-  cancel-in-progress: true
+  cancel-in-progress: false
+env:
+  APPROVED_BASE: e3948f9d7c542487b152c3af9eefdc0579ff9189
+  APPROVED_PATCH_SHA256: 82aa41a70e54f83ee53fc49f122d7d0703122f21521a8e154a0bb7bd412ed3ce
+  TARGET_BRANCH: fix/npm-audit-dev-deps-503-CU-86eyut540
 jobs:
-  bootstrap:
+  verify:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -23,62 +28,77 @@ jobs:
         with:
           node-version-file: web/.nvmrc
           package-manager-cache: false
-      - name: Generate a candidate lockfile with npm 11
+      - name: Regenerate the candidate from the original registry cutoff
         run: |
           npm install --prefix "$RUNNER_TEMP/npm11" --no-audit --no-fund --ignore-scripts --save-exact npm@11.18.0
-          npm_cli="$RUNNER_TEMP/npm11/node_modules/npm/bin/npm-cli.js"
-          node "$npm_cli" --version
-          staging=$(mktemp -d)
-          cp package.json "$staging/package.json"
+          cli="$RUNNER_TEMP/npm11/node_modules/npm/bin/npm-cli.js"
+          stage=$(mktemp -d)
+          cp package.json "$stage/package.json"
           (
-            cd "$staging"
-            node "$npm_cli" pkg set 'devDependencies.vitest=4.1.12' 'devDependencies.@vitest/coverage-v8=4.1.12' 'devDependencies.happy-dom=21.0.4' 'devDependencies.vite=6.4.6'
-            node "$npm_cli" install --package-lock-only --ignore-scripts --engine-strict --no-fund
+            cd "$stage"
+            node "$cli" pkg set 'devDependencies.vitest=4.1.12' 'devDependencies.@vitest/coverage-v8=4.1.12' 'devDependencies.happy-dom=21.0.4' 'devDependencies.vite=6.4.6'
+            node "$cli" install --package-lock-only --ignore-scripts --engine-strict --no-fund --before=2026-12-03T18:23:13Z
           )
-          cp "$staging/package.json" "$staging/package-lock.json" .
-      - name: Set up npm 10 and a shared validation script
+          cp "$stage/package.json" "$stage/package-lock.json" .
+      - name: Require an exact match to the approved patch
+        working-directory: .
         run: |
-          npm install --prefix "$RUNNER_TEMP/npm10" --no-audit --no-fund --ignore-scripts --save-exact npm@10.9.8
-          cat > "$RUNNER_TEMP/validate-bootstrap.sh" <<'EOF'
-          set -euo pipefail
-          npm_cli="$RUNNER_TEMP/npm10/node_modules/npm/bin/npm-cli.js"
-          node --version
-          node "$npm_cli" --version
-          run_npm() {
-            local label="$1" status
-            shift
-            if node "$npm_cli" "$@"; then
-              printf 'Passed: %s\n' "$label" >> "$GITHUB_STEP_SUMMARY"
-            else
-              status=$?
-              printf '::error title=Validation failed::%s on Node.js %s (exit %s).\n' "$label" "$(node --version)" "$status"
-              return "$status"
-            fi
-          }
-          run_npm 'Clean install' ci --engine-strict
-          run_npm 'Dependency audit' audit --audit-level=moderate
-          run_npm 'Lint' run lint
-          run_npm 'Coverage' run coverage
-          run_npm 'Build' run build
-          EOF
-      - name: Validate on Node.js 22 with npm 10.9.8
-        run: bash "$RUNNER_TEMP/validate-bootstrap.sh"
+          git diff --check "$APPROVED_BASE" -- web/package.json web/package-lock.json web/vitest.config.js
+          git diff --binary "$APPROVED_BASE" -- web/package.json web/package-lock.json web/vitest.config.js > "$RUNNER_TEMP/approved.patch"
+          if ! printf '%s  %s\n' "$APPROVED_PATCH_SHA256" "$RUNNER_TEMP/approved.patch" | sha256sum --check; then
+            echo '::error title=Approved patch mismatch::Regenerated files do not match the approved patch. The PR branch will not be changed.'
+            exit 1
+          fi
+      - name: Install the pinned validator
+        run: npm install --prefix "$RUNNER_TEMP/npm10" --no-audit --no-fund --ignore-scripts --save-exact npm@10.9.8
+      - name: Validate on Node.js 22
+        run: |
+          cli="$RUNNER_TEMP/npm10/node_modules/npm/bin/npm-cli.js"
+          node "$cli" ci --engine-strict
+          node "$cli" audit --audit-level=moderate
+          node "$cli" run lint
+          node "$cli" run coverage
+          node "$cli" run build
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: '20.19.x'
           package-manager-cache: false
-      - name: Validate on Node.js 20.19 with npm 10.9.8
-        run: bash "$RUNNER_TEMP/validate-bootstrap.sh"
-      - name: Export the scoped patch
-        working-directory: .
+      - name: Validate on Node.js 20.19
         run: |
-          git diff --check e3948f9d7c542487b152c3af9eefdc0579ff9189 -- web/package.json web/package-lock.json web/vitest.config.js
-          git diff --numstat e3948f9d7c542487b152c3af9eefdc0579ff9189 -- web/package.json web/package-lock.json web/vitest.config.js | tee -a "$GITHUB_STEP_SUMMARY"
-          git diff --binary e3948f9d7c542487b152c3af9eefdc0579ff9189 -- web/package.json web/package-lock.json web/vitest.config.js > pr-505-dependency-fix.patch
-          test -s pr-505-dependency-fix.patch
+          cli="$RUNNER_TEMP/npm10/node_modules/npm/bin/npm-cli.js"
+          node "$cli" ci --engine-strict
+          node "$cli" audit --audit-level=moderate
+          node "$cli" run lint
+          node "$cli" run coverage
+          node "$cli" run build
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: pr-505-dependency-fix
-          path: pr-505-dependency-fix.patch
+          name: approved-pr-505-patch
+          path: ${{ runner.temp }}/approved.patch
           if-no-files-found: error
           retention-days: 3
+  deliver:
+    needs: verify
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: fix/npm-audit-dev-deps-503-CU-86eyut540
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: approved-pr-505-patch
+          path: ${{ runner.temp }}/pr-505
+      - name: Commit only the approved patch to the unchanged PR branch
+        run: |
+          test "$(git rev-parse HEAD)" = "$APPROVED_BASE"
+          patch="$RUNNER_TEMP/pr-505/approved.patch"
+          printf '%s  %s\n' "$APPROVED_PATCH_SHA256" "$patch" | sha256sum --check
+          git apply --check --index "$patch"
+          git apply --index "$patch"
+          test "$(git diff --cached --name-only)" = "$(printf '%s\n' web/package-lock.json web/package.json web/vitest.config.js)"
+          git diff --cached --check
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' -c core.hooksPath=/dev/null commit -m 'fix(deps): remediate development dependency advisories (#503)'
+          git push origin "HEAD:refs/heads/$TARGET_BRANCH"
