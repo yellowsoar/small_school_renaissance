@@ -1,0 +1,94 @@
+name: Deliver shell integrity patch 504
+on:
+  push:
+    branches: [ci/deliver-shell-integrity-504-CU-86eyut540]
+    paths: [.github/workflows/deliver-shell-integrity-504.yml]
+permissions: {}
+concurrency:
+  group: deliver-shell-integrity-504
+jobs:
+  deliver:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: fix/shell-integrity-504-CU-86eyut540
+      - name: Verify and deliver the approved three-file patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = d5ed7b5cb8aac3fa4f3ffc334a1db9b11dfb9e94
+          patch=$(mktemp)
+          trap 'rm -f -- "$patch"' EXIT
+          base64 -d <<'APPROVED_PATCH' | gzip -dc > "$patch"
+          H4sIAAAAAAACA9Vae1cUV7b/Gz7FTtHGbqGb5qUC4pULZMY7AbN4TDLL622qq09DDd1Vna5qkMtwF2SiopHgLF9Bie84miiajMkQ
+          RPNdEqqa/sv5CLP3OfXqplHjTO69w1K6uuqcffb+7d9+nFOk1HQaotEx1QS5cbCvu7e/L5ZNQdK/rlW1FDsOranmeLopHYu1xNNK
+          6952aIrH97a21kaj0eDM2vr6+rLZhw5BtKW5YS/U4+92OHSoFqJQvHqzdGpp89kPxQv3ICkb42CfPbX59M7Wwin41cAI5PL675li
+          OndpRmn5Tunza/bK6c21RWvpkX31h82nt+25P7/YOGudu2udPlX87qF9dr744MHm2lzpxgnr0+t4k2Zu/eWUfWl5a/li8dzJ4urN
+          4l+vvNhY6JVNGd5TcyyjauzFxunSytzW3XnYs+e9aXNc16Blzx4cNWooeTVnGo2jsLn2SfHKx9Az9FvY+vNt+9q5n+bmh37dHW1u
+          2wvW6ln74hNUpnT/8tbD0/jkP4aODIC9dsK6tGqfX9x8tmJ9fsqxVizQgmvW1kfBWyFVyOYShjKu6xkjYZiyGTPGR4HwqD4kLefl
+          KXmajyrdOLd17+HWt4/th7etjSX73k38/dPcR5trZ+y1NcTM/vKCfXNh89lJOOpLQwSiyjhTJoxC1oj93tC10WPhlzyNQHFj3Xr8
+          J5J3cYHAcO23lz9CN9grf7RW7iFOWxunrdOL1vyK/fDWi42r9o2biAu6rfjgLo7ECxy59YwrtXCpuLyx+Wxh6/431vdPrPW7QlPU
+          XQywlr7cWp2zli4VL35nP7hp/fUbATGuvvn8pL1+DtdFgQJa68QCrlu8uCx85YkSThfrWo++sk58IVQS/sEB5Ah75YF9/7r96a3i
+          k1ulGwv2Z58Wb60jqtbqFRjt+XVfz2+GRvoTvYeHeo78tm/wd11NozjRfnhHgI16Ws+v2Ve+sh5+RmovXLYWH1vPT3jaWnPLpfm1
+          0tUV+/szQufihVvFC9eFx7Y21qxT63T/++vE72pK+kqMvNfbPdyHGgCNPbloX3hkLz1x7bj02Lp1DYG1rz7Ba4eD3EFbX32CEJFZ
+          Xy6KdQMY3i3NLZXmPy0u3ivisKVHmz/cRLURutL8ecTfen4ZZQpzXL9T6J1c3Hz6BYweEEFWvLpaOvvxwcYDhMG5xYOxA9bpR871
+          KBQ/Wi8tfmsvndtcv2M9um9f/4Kcwx0rWFNcvYwwVKBFfvvskdALF7fPX6FZV1fR1cI4FFu8T+Bt3V5Bxhe/O0/Cb6wRBTiE1twG
+          DiaGBsKjNH/KWnhMhvKlBVmsx18TRzhzaZXvvil+tWw9XS8+WxUUE2p4ku1v54v3PhH+tJYuW8++Ll3/gRzhpTj7zJlg/rEXMG+c
+          RaJZy/dwbeT2T3OLFEqjMcWYHAWhBkAtAPzt+p9Og316DgEWnMClSP0zZ+wz560vnuE0IXpz7Xpp7hvoO66wDJDnP3sE/34Yin95
+          Wvz2a2TU1h+fWQsnMWWRWvbKl+h1DFRxy3q4Zi3OYZrZXF+3lm6TZcsfIfxoE88qC4iHE10Lj2GM6UZONlU5g+atlS6v2Gfmtm6e
+          J2i5nt5gBBVjoHjnefH5HUfP9XO4ihiPKNjXVmpTwdLjJp6MmsSchhWk/IZThJrT7Uk5rWARYvGUsi9eXoQqpohKVHGTl6P9bQ1t
+          bViQ8HNvG5YkkE09qyqJlD6lZXQ5FY7ATC3M1qIf6mCwoIE5zsB9GJW1VFTRtUmWNyHnlBBI63mQMxmYZnLeABwCaTXDb2dl04jV
+          RuugW1EYagLmlA4Kjk3KygSkC5piqlhxNDnL8Bk+KhikjcFgZPBdTxI9JiG4sGHmC2LOj3MXuGq6lpmGnJwn4eOyCYQsy0OSmVOM
+          aUDJHAy9kFdwhXBd896WCClE4g5rJhvLq+Y0oDlqWlVkLjhc19LUGulACWgAAyYr4579DZDR9QkDCjlam4Sw4zks1izlFYR0Xs9y
+          xbwKAllZU9PMMGMA3WkTlUONCgiIYaQLGRLii88zRc+nDC5AVswCsm0cWwScOcRM2JYGCTNjQs2RkDIjOHQ6Go0So0IohMlPExqu
+          hfojkEzOopKyNsYMD5NB9mFBzTOuAHphUs6rcjIjnJNkYKASyWlhHnqR5TtoEsBAd38fFojBBnHV98FwA/yur3swMTTcPehe9w30
+          NsD73YeHE/2HB9yr7g/w6ld9w4nhw/19R0aGa+vJMdQEpYSjGwA7gjEE2AUJ8USWIKgmOkZG+yZVNuU7IAZHiBHEG4OE+f4o5PNM
+          MyGPnJbRsZOqoaJpnHac0QauFoNe1VB0/DaNknM60UpBMFXkESNx5A2EY0rFTqaAMVBIZlRjXNXGxIoNjiyT7hD3GgBBL+Twku6Q
+          Hh4bMMBIogf5PwQiSQriGINhx0kUaug/eYJBmCK0ATlrMo2sjfDQJaXccOMjIhw35wl2qMyLQiKoQYRXJ1lmmiyAEQO900Goeikk
+          4WWGA4V8JpEsqJkUyyco3A/CAZJTfk9wqHJoBwiOpUA2QArRLQk/CQX6RHgkgOhBpIqqoZfcxckUIXDbQh0vEej++ALLDIewpgdw
+          q41WtZfnzmhNRsd1gvZ0SaEmyXsQ1AufNEu19TtJC9fW7yCtihRwhkZleKf78Lt9vYneI+8PvHuku3eoKxzxHg+N9PT0DQ0leo6M
+          DAx3xb0VUi7xUdrM9q6vIxqflbzBPCYhrwhS9owMDvYNDMM7uCrxlmOX4LihNxJIX2SmSIiJvOIJcTNkYoJNe4k0QRHmxHwCC+64
+          H39g4IJE0ISiFzCS07KaKSAhEyJVY8mK1mQnUmoeojmQYo2hGTekZgn9OhjqaY7v39sBHxZ0M5jcVA0z24ecHZ18UCsOmqKcaeQy
+          qslDVzW4CKQGJhHkAGVmhmkkTDMxFeQKyBkdOU8jxjDJ5/A/uTFCFaW5GYOqRk3DUQiiK/I4hxbe6oI4HOukoNNwbA3D3Q7s/vHz
+          s5VpH1UBZGNG12gZo5CjNMVSnVBAwlZr1ynFqRqPWx9MI7YbDr7dTCvlmVnIa9CE12kVfynEfCnkEULC2TQuTjbU7Agx/OEPEBBV
+          U8Od2BUKZydMls1BNFUxozEmdnRRPjD2Af+RItvkdHbSR1MEqggMzQz3v4fCOqKNZjY32+hI9HSvKhWExD0RqAKyB5yoM1j14pTD
+          mwRenRVCmCEToc28nIPd+SxE89TXoV5cV2k39H1wGIsaDqnjHGNZdQeedG5nXJBtmGxJxDjLZHjcULwSe7sEX/EpZeyycERahzg9
+          ESW/kMxK3ncsJrNSpBNzJ04XhJN+vLL8Ym0J3tfzE6QE9hLOYEcqDyUngL0wp1veF3SQFAqmJzfLuiIkzqOfM76SEn4S4AmspiIT
+          dIVm6ipT4NFDx2bJSkLJy1OIkOQQEr/SEImjgeY4Jvr5i9/0v3KtA1l5m9L43V1HGPzGk8usRxPKPdVDbCBXofgOdJa/inBVMNli
+          9kXA6Kb4yvt0qXwOreYNDv0b1zwwub5ysj9321TS1cl57m0JokhIP9GRLm4Bcgqgk/e7KpJFaMZjzGwsNOPC4xhZ88p+njp3aty9
+          jp0KTXD9YDnqkn7G0mJ6WQHrkpxnO6Z8kfElrORlUNSUiwmFSe1CLuEq50Lp6Okwq+ZNdK/fvpzk3HW0DlSAcq/xQTTqLfi5+iJH
+          nOk1R4/ifClUJkGCrv+B/zoaj7bL0fSxmb2tsyE4Vr6sS39M2v2qYfAslcdQnpQzagpwg2iU7cfwWWgmqAMi7xQ++imrNDVUAMH5
+          dP1XsUHeFi+IUzlzpW1GlXtYqL9yAt6hCOr1JlP0vpRoNbRb4Hu5wN4QZL6n9HeUfissqO/MFSwVExM+92sCd9B9ip7FToYF/Vdp
+          nStQbCt39DR+D4h2LSjvPkPhcNkNqIemiEPpQAtIjOZfX0nnqu4KZiinML/CUR6/q0RBU0UU1HgtVXX4gutt723wh+830rB7RBN5
+          C8nrt7xBGu8yOvD/f2q7q0DtzZB8IouLQK1EuAPts8Cas51lDCauvNpyg2qLTyVcnseXyKlUbwVfyyKBwkpIqay+9V1hqaKPaAx6
+          L8IPp1pb2xqaW6G+ta2toaWJDqd23mbROkaGsRz2OOHB7oHeI/2wC8Luhhii3i6ZG4q/3O/C6BT2YHzH4ASGWxmd/XvC1BOKMZlQ
+          0wmNMeQ+hb1PPdHs8iIX9YjiVrfmspReDqh/1OCA6CSooGiCMfqaIKKOUV+miE0EqVyhpmoKffw9V0jTvSMLOg1xTu4KWhXFiFCO
+          ZJ9GXmkgRHipq9p64TCNuoWKTk0qCyZUBDvfAuMtnRpY7qWFyGtL3KLnpYu6WCMu/BKPesYF/FlfU+5QjVUWvjfzaH3Nm7pUVPgA
+          Nm5w00K0J+ZtLLe4PD9Ke3g3y+dnJyHqbk3IroruavvuTQSIu9Yr87bPCB5fXng5UJYN9znz9tsv50xlr+iX/gFdnLjBFO3C/RqF
+          +Z8fRtP5sHfMmZWnaSNX0PJ0nEvbJi/KPJujvOaj6m7LtpNOY2ZVnRw67DDP0zBsRNz06fHCrQCujF1GteEi8e+klpN7XVGACdCt
+          FTMvnRHYWRAAs/45RXWfVTuheIUzOkVv7ftDnkST5KSKW93pHc8hItXfkpjMcF5pJGU6ptvhgfPWhLW0tjAmx2KpZoUlkzu8NamY
+          Wv72pOIhFaqmppamhhao55/t+6hS9R/p+U0tP0Ik6MSBEDazIGGKo/siIGbpKKDOe/suulXI6RlVmYYwdrMFBnVt8dZIrLbeQDhy
+          XtFLqO72hpe/egicDXehHt7xMP/i1rquuHdETEkSvKPlrjCmmQjdKWhG8NWCf/xRsWWhsS67ZmaJWQfRUG8Q1XKJxii5bbexe1DH
+          VE3ORL3Db3qrHpRI5xo6nYBkUiQ4rR5HLjAawRvTZHtrqnlfsr29pTXVwuL75bZm1tac2peS8V8yLSut+1tZmrXsk9ta9scZa4/v
+          35/eJyusmaWVFGvninm7VkLQTXbxTnKK3+n4A0y9EHj1ExVnx51kn6Md0LGrM32nIhOQ5Od0Txaf6jk2Uchn+HgPFNPMGR2Njey4
+          nM1lWMzZ4zTuMmJubDdJQS18UVQAymSJg7GEP49P4Xw8RAwHyX/n0gFZZ2Pl7qa8ftYw9ZzhvhsLdoeBiiXouRN9g17XMyn+lsRl
+          k1uPnGO8BFKZXg77vNppAKAkGkQvd6q/iihDuQIomnlUlFCzYHg1n98ui+Yu2CO9es8p7cEtq5D5FmbNSgpB8Nk2UoinSjZHJr0K
+          EhpVNbSqROaOrqYXaWSQ52PUQ58ygo0NvRrKMHmS+S8zITltsqiaovNJ1PxnOH0GJPJ5pUEdIO1C7GcFP8VZwD8jw/yTKCGKn7j9
+          cr/52eGX951qiPegOWypWZ78Q6wRtZicVhaubxSi/8vecpcVr/Hpfa0Dp0gRgbrwr5xDetxQcx0YSBn/7xNGQXPaN9wporX+X3rQ
+          a3Vtt1n9zfprUM7vTfQUph+nP6ko2xzMJoFjjMYdOxbYuux/jXJMzznQ6SBaoSaSJrl7Eo51+WPOEXosBPgMTGPwBcv7NiY6k2ne
+          7Ctii3R4/dgKxgCu8Doh8AukQykUVrDR33ndCG+EK2GixriMZN4uv8P72wvZPwprcCuQz8VAovPKEm5AqdtiqdcgHDtOq1R9Z/qv
+          kGECPtiWYV52mCjtcVhV0af836eWDBuTcSPE/14Gk8uUSrUN9dd03AEWzHFc4L8Z+hu97JnngvgG/nb/jOqXyfr/WPP3+lD+HVGk
+          2mXHLgAA
+          APPROVED_PATCH
+          printf '%s  %s\n' 85d2fa9b099d8749512e65dc98dfe04ff6f763e65f097bbed418b113e5f17c18 "$patch" | sha256sum --check --strict
+          git apply --check --index "$patch"
+          git apply --index "$patch"
+          diff -u <(printf '%s\n' README.md scripts/lib.sh scripts/tests/lib.bats) <(git diff --cached --name-only)
+          git diff --cached --check
+          bash -n scripts/lib.sh
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'fix(shell): require trusted checksums for production downloads (#504)'
+          git push origin HEAD:refs/heads/fix/shell-integrity-504-CU-86eyut540
