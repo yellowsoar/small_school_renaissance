@@ -385,55 +385,65 @@ atomic_download() {
 }
 
 # Run the download-and-convert pipeline for all years and file formats.
-# Accepts two callback function names to customise URL and filename
-# construction — the only parts that differ between data sources (#263).
+# In production, staged downloads must match a reviewed SHA-256. Only files
+# from the current run are visible to conversion. Discovery reports candidate
+# hashes without publishing files, converting data, or updating the manifest.
 #
-# Integrity verification (#314): before each download, looks up the
-# expected SHA-256 from the checksums manifest.  After a successful
-# download, records the actual hash.  Set CHECKSUM_UPDATE=1 to skip
-# verification and force re-record (for known upstream changes).
-#
-# Requires these variables to be set by the caller:
-#   NAME_DIR, NAME_EXT, YEAR_START, YEAR_END, WAIT_MIN, WAIT_MAX, WGET_TIMEOUT
-#
+# Requires NAME_DIR, NAME_EXT, YEAR_START, YEAR_END, WAIT_MIN, WAIT_MAX,
+# WGET_TIMEOUT. The callbacks take (year, extension) for the URL and (year)
+# for the base filename, respectively.
 # Usage: run_download_pipeline <url_builder_func> <name_builder_func>
-#   url_builder_func:  called as "$func" "$YEAR" "$EXT"  -> prints download URL
-#   name_builder_func: called as "$func" "$YEAR"         -> prints base filename (no extension)
-run_download_pipeline() {
-	local url_builder="$1"
-	local name_builder="$2"
+run_download_pipeline() (
+	local url_builder="$1" name_builder="$2"
 	local -a FAILED_DOWNLOADS=()
 	local SUCCESS_COUNT=0
+	local discovery="${CHECKSUM_DISCOVERY:-0}"
+	local stage rc YEAR_CURRENT FILE_EXT base_name URL_TARGET check_rc
+	local checksum_key expected_hash staged_path candidate src year_count failures_before
 
-	mkdir -p "./${NAME_DIR}"
-	# SC2086: quote variables in seq call; SC2046: word splitting is
-	# intentional here (seq outputs one integer per line) (#322)
+	if [ "${CHECKSUM_UPDATE:-0}" != 0 ]; then
+		echo '❌ CHECKSUM_UPDATE is no longer supported; use CHECKSUM_DISCOVERY=1 to inspect candidates.' >&2
+		return 1
+	fi
+	case "$discovery" in
+		0)
+			mkdir -p "./${NAME_DIR}" || return 1
+			stage=$(mktemp -d "./${NAME_DIR}/.school-stage.XXXXXX") || return 1
+			;;
+		1) stage=$(mktemp -d "${TMPDIR:-/tmp}/school-discovery.XXXXXX") || return 1 ;;
+		*) echo '❌ CHECKSUM_DISCOVERY must be 0 or 1.' >&2; return 1 ;;
+	esac
+	trap 'rm -rf -- "$stage"' EXIT
+
+	# seq emits one integer per line; word splitting is intentional.
 	# shellcheck disable=SC2046
 	for YEAR_CURRENT in $(seq "${YEAR_START}" "${YEAR_END}"); do
 		echo "⚙️ Working on ${YEAR_CURRENT}"
-		local base_name
-		base_name=$("$name_builder" "$YEAR_CURRENT")
+		base_name=$("$name_builder" "$YEAR_CURRENT") || return 1
+		year_count=0
+		failures_before=${#FAILED_DOWNLOADS[@]}
 		for FILE_EXT in "${NAME_EXT[@]}"; do
-			local URL_TARGET
-			URL_TARGET=$("$url_builder" "$YEAR_CURRENT" "$FILE_EXT")
+			URL_TARGET=$("$url_builder" "$YEAR_CURRENT" "$FILE_EXT") || return 1
 			echo "⚙️ Checking URL: ${URL_TARGET}"
-			local check_rc=0
-			check_file "${URL_TARGET}" || check_rc=$?
+			check_rc=0
+			check_file "$URL_TARGET" || check_rc=$?
 			if [ "$check_rc" -eq 0 ]; then
-				local downloaded_path="./${NAME_DIR}/${base_name}.${FILE_EXT}"
-				# Integrity verification (#314): look up expected hash
-				local checksum_key="${NAME_DIR}/${base_name}.${FILE_EXT}"
-				local expected_hash=""
-				if [ "${CHECKSUM_UPDATE:-}" != "1" ]; then
-					expected_hash=$(lookup_checksum "$checksum_key")
+				checksum_key="${NAME_DIR}/${base_name}.${FILE_EXT}"
+				expected_hash=""
+				if [ "$discovery" -eq 0 ]; then
+					if ! expected_hash=$(lookup_checksum "$checksum_key") ||
+						[[ ! "$expected_hash" =~ ^[0-9a-f]{64}$ ]]; then
+						echo "❌ Missing or invalid trusted SHA-256 for ${checksum_key}" >&2
+						return 1
+					fi
 				fi
-				if atomic_download "${URL_TARGET}" "$downloaded_path" "$expected_hash"; then
-					echo "✅ File Downloaded: ${base_name}.${FILE_EXT}"
-					# Record actual hash after successful download (#314)
-					local actual_hash
-					actual_hash=$(compute_checksum "$downloaded_path")
-					record_checksum "$checksum_key" "$actual_hash"
-					SUCCESS_COUNT=$((SUCCESS_COUNT + 1))
+				staged_path="${stage}/${base_name}.${FILE_EXT}"
+				if atomic_download "$URL_TARGET" "$staged_path" "$expected_hash"; then
+					if [ "$discovery" -eq 1 ]; then
+						candidate=$(compute_checksum "$staged_path") || return 1
+						printf 'Unverified candidate SHA-256 for %s: %s\n' "$checksum_key" "$candidate"
+					fi
+					year_count=$((year_count + 1))
 				else
 					echo "⚠️  download or validation failed: ${URL_TARGET}" >&2
 					FAILED_DOWNLOADS+=("${YEAR_CURRENT}/${FILE_EXT}")
@@ -445,24 +455,31 @@ run_download_pipeline() {
 			sleep $((RANDOM % (WAIT_MAX - WAIT_MIN + 1) + WAIT_MIN))
 		done
 
-		local rc=0
-		convert_to_csv_if_needed "${base_name}" || rc=$?
-		if [ "$rc" -eq 2 ]; then
-			echo "⚠️  conversion failed for ${base_name}" >&2
-			FAILED_DOWNLOADS+=("${YEAR_CURRENT}/csv-conversion")
-		elif [ "$rc" -eq 1 ]; then
-			echo "ℹ️  no convertible file found for ${base_name}"
+		if [ "$year_count" -eq 0 ] || [ "${#FAILED_DOWNLOADS[@]}" -ne "$failures_before" ]; then
+			continue
 		fi
+		if [ "$discovery" -eq 0 ]; then
+			rc=0
+			NAME_DIR="${stage#./}" convert_to_csv_if_needed "$base_name" || rc=$?
+			if [ "$rc" -ne 0 ]; then
+				echo "⚠️  conversion failed for ${base_name}" >&2
+				FAILED_DOWNLOADS+=("${YEAR_CURRENT}/csv-conversion")
+				continue
+			fi
+			for src in "$stage/${base_name}."*; do
+				mv -f -- "$src" "./${NAME_DIR}/" || return 1
+			done
+		fi
+		SUCCESS_COUNT=$((SUCCESS_COUNT + year_count))
 	done
 
-	if [ "$SUCCESS_COUNT" -eq 0 ] && [ "${#FAILED_DOWNLOADS[@]}" -eq 0 ]; then
-		echo "❌ No files were downloaded at all — upstream may be unreachable" >&2
-		return 1
-	fi
-
 	if [ "${#FAILED_DOWNLOADS[@]}" -gt 0 ]; then
-		echo "⚠️  ${#FAILED_DOWNLOADS[@]} download(s) failed:" >&2
+		printf '⚠️  %s download(s) failed:\n' "${#FAILED_DOWNLOADS[@]}" >&2
 		printf '  - %s\n' "${FAILED_DOWNLOADS[@]}" >&2
 		return 1
 	fi
-}
+	if [ "$SUCCESS_COUNT" -eq 0 ]; then
+		echo '❌ No files were downloaded at all; check upstream availability.' >&2
+		return 1
+	fi
+)
