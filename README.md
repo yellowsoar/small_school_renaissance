@@ -32,6 +32,9 @@
 - 盡量使用 bash 指令與 GNU project 指令
 - 除非有不可替代性，否則維持第一項原則
 - 資料處理管線（Data Pipeline）需要 **Python 3**（`scripts/` 下的 CSV 解析、SHA-256 完整性驗證、JSON 清單操作均使用 Python3）
+- `scripts/dump_schools_stat.sh` 與 `scripts/dump_schools_faraway.sh` 預設走正式模式。上游有檔案但 [`scripts/data-checksums.json`](scripts/data-checksums.json) 缺少有效的 SHA-256 時，會在下載前停止；校驗不符時不會轉檔或發佈該年度檔案。轉檔只讀取當次已驗證的來源，不使用先前留下的檔案。管線不會寫入校驗清單。
+- 本機探索須明確設定 `CHECKSUM_DISCOVERY=1`。此模式只從暫存檔列印待驗證的候選雜湊，不產生正式輸出，也不寫入校驗清單。`CHECKSUM_UPDATE=1` 不再支援。
+- 新增或更新清單時，請先確認正式來源，並透過獨立可信的管道取得或驗證 SHA-256，再以 `<資料目錄>/<檔名>.<副檔名>` 為鍵提交審查。當次下載算出的候選雜湊不是獨立證據。目前清單為空，補上經審核的校驗值前，正式模式遇到可下載檔案就會停止。網站建置使用獨立的校驗流程，不受影響。
 - 盡量把資料處理成「機器可讀」的 `.csv` 檔案  
   👉 所以不寫程式把抓好的資料丟進 Excel 或是 BI 系統也能分析
 - 未來在分析學區與人口的時候，預計會使用到 geospatial 相關技術，所以會使用下列社群的資源與技術成果

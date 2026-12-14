@@ -1131,3 +1131,97 @@ MOCK
     [ "$output" = "" ]
   done
 }
+
+# Pipeline trust policy (issue #504).
+setup_pipeline_integrity() {
+  YEAR_START=113 YEAR_END=113 WAIT_MIN=0 WAIT_MAX=0
+  NAME_EXT=(csv)
+  unset CHECKSUM_DISCOVERY CHECKSUM_UPDATE
+  printf '{}\n' > "$CHECKSUM_FILE"
+  cp "$CHECKSUM_FILE" original-manifest.json
+  printf 'hello world' > fixture
+  hash=b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9
+  check_file() { return 0; }
+  download_file() { touch download-called; cp fixture "$2"; }
+  convert_to_csv_if_needed() { touch conversion-called; }
+  integrity_url() { printf 'https://example.invalid/%s.%s\n' "$1" "$2"; }
+  integrity_name() { printf 'school_%s\n' "$1"; }
+}
+
+@test "production: missing trusted checksum stops before download or conversion" {
+  setup_pipeline_integrity
+  printf 'old data\n' > "$NAME_DIR/school_113.csv"
+  cp "$NAME_DIR/school_113.csv" old
+  run run_download_pipeline integrity_url integrity_name
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"Missing or invalid trusted SHA-256"* ]]
+  [ ! -e download-called ]
+  [ ! -e conversion-called ]
+  cmp old "$NAME_DIR/school_113.csv"
+  cmp original-manifest.json "$CHECKSUM_FILE"
+}
+
+@test "production: matching checksum allows conversion and leaves manifest byte-identical" {
+  setup_pipeline_integrity
+  printf '{ "data/school_113.csv": "%s" }\n' "$hash" > "$CHECKSUM_FILE"
+  cp "$CHECKSUM_FILE" original-manifest.json
+  run run_download_pipeline integrity_url integrity_name
+  [ "$status" -eq 0 ]
+  [ -e conversion-called ]
+  cmp fixture "$NAME_DIR/school_113.csv"
+  cmp original-manifest.json "$CHECKSUM_FILE"
+}
+
+@test "production: mismatch preserves old files and stops before conversion" {
+  setup_pipeline_integrity
+  printf '{ "data/school_113.csv": "%s" }\n' "$hash" > "$CHECKSUM_FILE"
+  cp "$CHECKSUM_FILE" original-manifest.json
+  printf 'different fixture\n' > fixture
+  printf 'old data\n' > "$NAME_DIR/school_113.csv"
+  cp "$NAME_DIR/school_113.csv" old
+  run run_download_pipeline integrity_url integrity_name
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"Checksum mismatch"* ]]
+  [ -e download-called ]
+  [ ! -e conversion-called ]
+  cmp old "$NAME_DIR/school_113.csv"
+  cmp original-manifest.json "$CHECKSUM_FILE"
+}
+
+@test "production: unavailable stale formats aren't visible to conversion" {
+  setup_pipeline_integrity
+  NAME_EXT=(ods csv)
+  check_file() { [[ "$1" == *.ods ]] || return 8; }
+  convert_to_csv_if_needed() {
+    [ -f "$NAME_DIR/$1.ods" ] && [ ! -e "$NAME_DIR/$1.csv" ] &&
+      printf 'fresh conversion\n' > "$NAME_DIR/$1.csv"
+  }
+  printf '{ "data/school_113.ods": "%s" }\n' "$hash" > "$CHECKSUM_FILE"
+  printf 'old csv\n' > "$NAME_DIR/school_113.csv"
+  run run_download_pipeline integrity_url integrity_name
+  [ "$status" -eq 0 ]
+  [ "$(cat "$NAME_DIR/school_113.csv")" = "fresh conversion" ]
+}
+
+@test "discovery: reports a candidate, leaves production files and manifest untouched" {
+  setup_pipeline_integrity
+  export CHECKSUM_DISCOVERY=1
+  printf 'old data\n' > "$NAME_DIR/school_113.csv"
+  cp "$NAME_DIR/school_113.csv" old
+  run run_download_pipeline integrity_url integrity_name
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Unverified candidate SHA-256"*"$hash"* ]]
+  [ ! -e conversion-called ]
+  cmp old "$NAME_DIR/school_113.csv"
+  cmp original-manifest.json "$CHECKSUM_FILE"
+}
+
+@test "production: legacy update switch cannot authorize an unverified download" {
+  setup_pipeline_integrity
+  export CHECKSUM_UPDATE=1
+  run run_download_pipeline integrity_url integrity_name
+  [ "$status" -ne 0 ]
+  [ ! -e download-called ]
+  [ ! -e conversion-called ]
+  cmp original-manifest.json "$CHECKSUM_FILE"
+}
